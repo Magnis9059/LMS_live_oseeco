@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>{% block title %}OSEE Live Host LMS{% endblock %}</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --host-a: #0369a1;
+      --host-a-bg: #e0f2fe;
+      --host-b: #b45309;
+      --host-b-bg: #fef3c7;
+      --cta: #047857;
+      --cta-bg: #d1fae5;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --radius: 14px;
+      --font-scale: 1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: calc(15px * var(--font-scale));
+      line-height: 1.5;
+      padding-bottom: 76px;
+    }
+    a { color: var(--primary); }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.2);
+    }
+    .brand {
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand small { font-weight: 500; color: #94a3b8; font-size: 11px; }
+    .nav-pills { display: flex; gap: 6px; }
+    .nav-pill {
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.08);
+    }
+    .nav-pill.active { background: #2563eb; color: #fff; }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    .badge-a { background: var(--host-a-bg); color: var(--host-a); }
+    .badge-b { background: var(--host-b-bg); color: var(--host-b); }
+    .badge-cta { background: var(--cta-bg); color: var(--cta); }
+    .badge-danger { background: var(--danger-bg); color: var(--danger); }
+    .btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 13px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-cta { background: var(--cta); color: #fff; border-color: var(--cta); }
+    .btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 14px;
+      background: #fff;
+      color: var(--text);
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 860px) {
+      .grid-2 { grid-template-columns: 380px 1fr; align-items: start; }
+      body { padding-bottom: 24px; }
+    }
+    .muted { color: var(--muted); font-size: 0.88em; }
+  </style>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>🎙️ OSEE Live LMS</span>
+      <small>osee.co.id</small>
+    </div>
+    <nav class="nav-pills">
+      <a class="nav-pill {% if page == 'host' %}active{% endif %}" href="/host">Mode Host (HP)</a>
+      <a class="nav-pill {% if page == 'admin' %}active{% endif %}" href="/admin">Admin Planner</a>
+    </nav>
+  </header>
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

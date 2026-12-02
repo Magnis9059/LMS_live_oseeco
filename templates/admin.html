@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+{% block title %}Admin Live Planner (Drag & Drop Kalender) — OSEE{% endblock %}
+
+{% block head %}
+<style>
+  .material-card {
+    border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+    background: #fff; margin-bottom: 8px; cursor: grab;
+  }
+  .material-card:active { cursor: grabbing; opacity: 0.7; }
+  .drop-zone {
+    border: 2px dashed #94a3b8; border-radius: 12px; padding: 10px;
+    background: #f8fafc; margin-top: 8px; transition: background 0.15s, border-color 0.15s;
+  }
+  .drop-zone.drag-over { border-color: var(--primary); background: var(--primary-soft); }
+  .assigned-pill {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    background: #fff; border: 1px solid var(--border); padding: 7px 10px;
+    border-radius: 9px; margin-top: 6px; font-size: 13px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+  <div>
+    <h2 style="margin:0;">📅 Admin Planner Jadwal Live TikTok (2 Host)</h2>
+    <div class="muted">Seret (Drag & Drop) materi variatif dari Bank Cron ke slot sesi Live, atau pakai tombol Assign cepat di HP.</div>
+  </div>
+  <div style="display:flex; gap:8px;">
+    <button class="btn btn-cta" onclick="runLiveCron(false)" id="cronBtn">⚡ Cron Materi Baru Sekarang</button>
+  </div>
+</div>
+<div id="cronStatus" class="muted" style="margin-bottom:8px;"></div>
+
+<div class="grid-2">
+  <!-- KOLOM KIRI: BANK MATERI CRON -->
+  <div>
+    <div class="card">
+      <h3 style="margin-top:0;">📦 Bank Materi Live ({{ materials|length }})</h3>
+      <select onchange="window.location='/admin?category='+this.value" style="margin-bottom:10px;">
+        <option value="all" {% if selected_category == 'all' %}selected{% endif %}>Semua Kategori</option>
+        <option value="grammar_myth" {% if selected_category == 'grammar_myth' %}selected{% endif %}>Grammar (Salah vs Benar)</option>
+        <option value="rapid_quiz" {% if selected_category == 'rapid_quiz' %}selected{% endif %}>Rapid Quiz (TOEFL/TOEIC)</option>
+        <option value="roleplay" {% if selected_category == 'roleplay' %}selected{% endif %}>Roleplay 2 Host</option>
+        <option value="pronunciation" {% if selected_category == 'pronunciation' %}selected{% endif %}>Pronunciation Traps</option>
+        <option value="vocab_trend" {% if selected_category == 'vocab_trend' %}selected{% endif %}>Kosakata & Bacaan Tren</option>
+      </select>
+
+      {% for m in materials %}
+      <div class="material-card" draggable="true" ondragstart="onDragStart(event, {{ m.id }})">
+        <div style="display:flex; justify-content:space-between; gap:6px; margin-bottom:4px;">
+          <span class="badge">{{ m.category }}</span>
+          <span class="badge {% if m.usage_count == 0 %}badge-cta{% endif %}">
+            {% if m.usage_count == 0 %}Fresh (Belum dipakai){% else %}Dipakai {{ m.usage_count }}x{% endif %}
+          </span>
+        </div>
+        <div style="font-weight:700; font-size:14px;">{{ m.title }}</div>
+        <div class="muted">{{ m.segment_target }} • ~{{ m.duration_min }} mnt • {{ m.quick_quiz|length }} soal</div>
+        <div style="margin-top:6px; display:flex; gap:4px; flex-wrap:wrap;">
+          {% if sessions %}
+          <select id="slot-pick-{{ m.id }}" style="width:auto; padding:4px 6px; font-size:12px;">
+            <option value="jam1_materi">Jam 1 Materi</option>
+            <option value="jam1_quiz">Jam 1 Quiz</option>
+            <option value="jam2_roleplay">Jam 2 Roleplay</option>
+            <option value="jam2_qna">Jam 2 Q&A</option>
+          </select>
+          <button class="btn btn-primary btn-sm" onclick="quickAssign({{ m.id }})">+ Assign ke Sesi #{{ sessions[0].id }}</button>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- KOLOM KANAN: BUAT JADWAL & KALENDER SESI -->
+  <div>
+    <div class="card">
+      <h3 style="margin-top:0;">➕ Tambah Jadwal Sesi Live (2 Jam)</h3>
+      <form onsubmit="createSession(event)" style="display:grid; gap:8px;">
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
+          <input type="date" id="sDate" required />
+          <input type="text" id="sStart" value="19:00" placeholder="Mulai" />
+          <input type="text" id="sEnd" value="21:00" placeholder="Selesai" />
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <input type="text" id="sHostA" value="Host A (Raka)" placeholder="Nama Host A" />
+          <input type="text" id="sHostB" value="Host B (Dina)" placeholder="Nama Host B" />
+        </div>
+        <input type="text" id="sTitle" placeholder="Judul Live SEO (mis: Trik Cepat Grammar & TOEFL ITP • osee.co.id)" required />
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <select id="sCtaMode">
+            <option value="link_bio">CTA: Link di Bio (osee.co.id)</option>
+            <option value="keranjang_kuning">CTA: Keranjang Kuning</option>
+            <option value="both">CTA: Link Bio + Keranjang Kuning</option>
+          </select>
+          <select id="sProd">
+            {% for p in products %}
+            <option value="{{ p.product_code }}">{{ p.product_code }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button class="btn btn-primary" type="submit">Simpan Jadwal ke Kalender</button>
+      </form>
+    </div>
+
+    {% for s in sessions %}
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <div>
+          <strong>📆 {{ s.session_date }} ({{ s.start_time }}–{{ s.end_time }} WIB)</strong>
+          <span class="badge">{{ s.status|upper }}</span>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <select style="width:auto; padding:4px 8px; font-size:12px;" onchange="updateCtaMode({{ s.id }}, this.value)">
+            <option value="link_bio" {% if s.cta_mode == 'link_bio' %}selected{% endif %}>Link Bio</option>
+            <option value="keranjang_kuning" {% if s.cta_mode == 'keranjang_kuning' %}selected{% endif %}>Keranjang Kuning</option>
+            <option value="both" {% if s.cta_mode == 'both' %}selected{% endif %}>Bio + Keranjang</option>
+          </select>
+          <a class="btn btn-sm" href="/host?session_id={{ s.id }}">📱 Buka Mode Host</a>
+        </div>
+      </div>
+      <div style="font-weight:700; margin:6px 0;">{{ s.live_title_seo }}</div>
+      <div class="muted">{{ s.host_a_name }} &amp; {{ s.host_b_name }} • Fokus: {{ s.primary_product_code }}</div>
+
+      {% for slot_key, slot_label in [('jam1_materi','Jam 1 Materi (00:10-00:35)'), ('jam1_quiz','Jam 1 Quiz (00:35-00:55)'), ('jam2_roleplay','Jam 2 Roleplay (01:05-01:35)')] %}
+      <div class="drop-zone"
+           ondragover="event.preventDefault(); this.classList.add('drag-over');"
+           ondragleave="this.classList.remove('drag-over');"
+           ondrop="onDropMaterial(event, {{ s.id }}, '{{ slot_key }}', this)">
+        <div class="muted" style="font-weight:700;">{{ slot_label }} — <em>Drop materi di sini</em></div>
+        {% for a in s.assignments if a.segment_slot == slot_key %}
+        <div class="assigned-pill">
+          <span><strong>{{ a.title }}</strong> <span class="badge">{{ a.category }}</span></span>
+          <button class="btn btn-sm" onclick="removeAssignment({{ a.assignment_id }})">🗑️</button>
+        </div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('sDate').valueAsDate = new Date();
+let draggedPackId = null;
+
+function onDragStart(ev, packId) {
+  draggedPackId = packId;
+  ev.dataTransfer.setData('text/plain', String(packId));
+}
+
+async function onDropMaterial(ev, sessionId, slotKey, zoneEl) {
+  ev.preventDefault();
+  zoneEl.classList.remove('drag-over');
+  const packId = parseInt(ev.dataTransfer.getData('text/plain') || draggedPackId, 10);
+  if (!packId) return;
+  await fetch('/api/assignments', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ live_session_id: sessionId, material_pack_id: packId, segment_slot: slotKey })
+  });
+  window.location.reload();
+}
+
+async function quickAssign(packId) {
+  const firstSessionId = {{ sessions[0].id if sessions else 0 }};
+  if (!firstSessionId) return;
+  const slotKey = document.getElementById(`slot-pick-${packId}`).value;
+  await fetch('/api/assignments', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ live_session_id: firstSessionId, material_pack_id: packId, segment_slot: slotKey })
+  });
+  window.location.reload();
+}
+
+async function removeAssignment(assignmentId) {
+  await fetch(`/api/assignments/${assignmentId}`, { method: 'DELETE' });
+  window.location.reload();
+}
+
+async function createSession(ev) {
+  ev.preventDefault();
+  await fetch('/api/sessions', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      session_date: document.getElementById('sDate').value,
+      start_time: document.getElementById('sStart').value,
+      end_time: document.getElementById('sEnd').value,
+      host_a_name: document.getElementById('sHostA').value,
+      host_b_name: document.getElementById('sHostB').value,
+      live_title_seo: document.getElementById('sTitle').value,
+      cta_mode: document.getElementById('sCtaMode').value,
+      primary_product_code: document.getElementById('sProd').value
+    })
+  });
+  window.location.reload();
+}
+
+async function updateCtaMode(sessionId, mode) {
+  await fetch(`/api/sessions/${sessionId}`, {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ cta_mode: mode })
+  });
+}
+
+async function runLiveCron(offlineOnly) {
+  const btn = document.getElementById('cronBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Menarik materi baru...';
+  const res = await fetch('/api/cron/run-live', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ offline_only: offlineOnly })
+  });
+  const data = await res.json();
+  document.getElementById('cronStatus').textContent = `✅ Cron selesai: ${data.newly_inserted_packs} materi baru ditambahkan (Total: ${data.total_material_packs}).`;
+  setTimeout(() => window.location.reload(), 900);
+}
+</script>
+{% endblock %}

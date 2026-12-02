@@ -1,0 +1,356 @@
+{% extends "base.html" %}
+{% block title %}Teleprompter & Panduan Host Live — OSEE{% endblock %}
+
+{% block head %}
+<style>
+  .session-bar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+  }
+  .timer-box {
+    font-variant-numeric: tabular-nums;
+    font-weight: 800; font-size: 18px; color: #0f172a;
+    background: #fef3c7; padding: 5px 12px; border-radius: 10px;
+  }
+  .bottom-tabs {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+    background: #ffffff; border-top: 1px solid var(--border);
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.08);
+  }
+  @media (min-width: 860px) {
+    .bottom-tabs {
+      position: sticky; top: 56px; border-radius: 12px; margin-bottom: 12px; border: 1px solid var(--border);
+    }
+  }
+  .tab-btn {
+    border: none; background: transparent; padding: 10px 4px;
+    font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+  .tab-btn.active { color: var(--primary); background: var(--primary-soft); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .line-box {
+    border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
+    border-left: 4px solid #cbd5e1; background: #f8fafc;
+  }
+  .line-box.HOST_A { border-left-color: var(--host-a); background: #f0f9ff; }
+  .line-box.HOST_B { border-left-color: var(--host-b); background: #fffbeb; }
+  .pron-tag {
+    display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 700;
+    background: #ecfeff; color: #0e7490; border: 1px dashed #22d3ee;
+    padding: 3px 8px; border-radius: 8px;
+  }
+  .wb-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    padding: 8px; border-radius: 10px; background: #f8fafc; border: 1px solid var(--border);
+    margin-bottom: 6px; font-size: 0.92em;
+  }
+  .quiz-opt {
+    padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+    margin-bottom: 5px; background: #fff; font-size: 0.93em;
+  }
+  .chip-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip {
+    border: 1px solid var(--border); background: #fff; border-radius: 999px;
+    padding: 5px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .chip.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+  .sop-item {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 10px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px;
+  }
+  .sop-item input[type="checkbox"] { width: 20px; height: 20px; margin-top: 2px; flex-shrink: 0; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if not active_session %}
+<div class="card">
+  <h3>Belum ada jadwal Live</h3>
+  <p class="muted">Minta Admin membuat jadwal di tab <a href="/admin">Admin Planner</a> atau jalankan Cron terlebih dahulu.</p>
+</div>
+{% else %}
+
+<!-- Sticky Session Controls -->
+<div class="card">
+  <div class="session-bar">
+    <div style="flex:1; min-width:210px;">
+      <select onchange="window.location='/host?session_id='+this.value" aria-label="Pilih Sesi Live">
+        {% for s in sessions %}
+          <option value="{{ s.id }}" {% if s.id == active_session.id %}selected{% endif %}>
+            {{ s.session_date }} ({{ s.start_time }}-{{ s.end_time }}) • {{ s.live_title_seo[:38] }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="display:flex; gap:6px; align-items:center;">
+      <span class="timer-box" id="liveTimer">00:00 / 120m</span>
+      <button class="btn btn-primary btn-sm" onclick="toggleTimer()" id="timerBtn">▶ Mulai</button>
+      <button class="btn btn-sm" onclick="adjustFont(-0.08)">A-</button>
+      <button class="btn btn-sm" onclick="adjustFont(0.08)">A+</button>
+    </div>
+  </div>
+  <div style="margin-top:8px; display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+    <span class="badge badge-a">{{ active_session.host_a_name }}</span>
+    <span class="badge badge-b">{{ active_session.host_b_name }}</span>
+    <span class="badge badge-cta">
+      CTA: {% if active_session.cta_mode == 'link_bio' %}Link di Bio{% elif active_session.cta_mode == 'keranjang_kuning' %}Keranjang Kuning{% else %}Link Bio + Keranjang Kuning{% endif %}
+    </span>
+    <button class="btn btn-sm" onclick="toggleElement('contextResetBox')">🔄 Reset Konteks 15 Menit</button>
+  </div>
+  <div id="contextResetBox" style="display:none; margin-top:8px; padding:10px; background:#ecfdf5; border-radius:10px; border:1px solid #6ee7b7;">
+    <strong>Baca kapan saja saat penonton baru ramai masuk:</strong><br/>
+    "Halo yang baru join di TikTok <strong>osee.co.id</strong>! Kita lagi belajar Bahasa Inggris bareng dari nol + bahas trik tes TOEFL/TOEIC resmi. Langsung ikutan komen jawaban di bawah ya, dan cek <strong>{% if active_session.cta_mode == 'keranjang_kuning' %}Keranjang Kuning{% else %}Link di Bio{% endif %}</strong> buat latihan mandiri!"
+  </div>
+</div>
+
+<!-- Navigation Tabs (Bottom sticky on HP) -->
+<div class="bottom-tabs">
+  <button class="tab-btn active" onclick="switchTab('tab-script', this)"><span>🎙️</span><span>Naskah</span></button>
+  <button class="tab-btn" onclick="switchTab('tab-quiz', this)"><span>⚡</span><span>Kuis Live</span></button>
+  <button class="tab-btn" onclick="switchTab('tab-cta', this)"><span>🎯</span><span>Produk CTA</span></button>
+  <button class="tab-btn" onclick="switchTab('tab-sop', this)"><span>✅</span><span>SOP & Lapor</span></button>
+</div>
+
+<!-- TAB 1: TELEPROMPTER & RUNDOWN 2 JAM -->
+<section id="tab-script" class="tab-panel active">
+  <div class="card" style="background:#0f172a; color:#fff;">
+    <div style="font-size:12px; color:#94a3b8;">JUDUL LIVE SEO TIKTOK</div>
+    <div style="font-weight:700; font-size:1.05em;">{{ active_session.live_title_seo }}</div>
+  </div>
+
+  {% if not active_session.assignments %}
+  <div class="card">
+    <p class="muted">Belum ada materi yang di-assign Admin ke sesi ini. Buka <a href="/admin">Admin Planner</a> lalu seret materi ke sesi ini.</p>
+  </div>
+  {% endif %}
+
+  {% for pack in active_session.assignments %}
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+      <span class="badge badge-cta">
+        {% if pack.segment_slot == 'jam1_materi' %}00:10–00:35 • Jam 1 Materi
+        {% elif pack.segment_slot == 'jam1_quiz' %}00:35–00:55 • Jam 1 Quiz & Koreksi
+        {% elif pack.segment_slot == 'jam2_roleplay' %}01:05–01:35 • Jam 2 Roleplay / Praktik
+        {% else %}01:35–01:50 • Jam 2 Q&A{% endif %}
+      </span>
+      <span class="badge">{{ pack.segment_target }} • ~{{ pack.duration_min }} mnt</span>
+    </div>
+    <h3 style="margin:4px 0 10px 0;">{{ pack.title }}</h3>
+
+    <div class="line-box" style="border-left-color:#dc2626; background:#fef2f2;">
+      <div class="badge badge-danger" style="margin-bottom:4px;">⚡ HOOK 15 DETIK PERTAMA (WAJIB LANGSUNG BACA!)</div>
+      <div>{{ pack.hook_script_verbatim }}</div>
+    </div>
+
+    {% if pack.whiteboard_points %}
+    <div style="margin:10px 0;">
+      <div style="font-weight:700; font-size:13px; margin-bottom:6px;">📝 Tulis di Papan / Tampilkan di Green Screen:</div>
+      {% for wb in pack.whiteboard_points %}
+      <div class="wb-row">
+        <div><span class="badge badge-danger">SALAH ❌</span><br/><strong>{{ wb.wrong }}</strong></div>
+        <div>
+          <span class="badge badge-cta">BENAR ✅</span><br/><strong>{{ wb.right }}</strong>
+          <div class="pron-tag">Cara Baca: {{ wb.read_as }}</div>
+          <div class="muted">{{ wb.meaning }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div style="font-weight:700; font-size:13px; margin:10px 0 6px 0;">💬 Naskah Teleprompter 2 Host (Baca Kata-per-Kata):</div>
+    {% for line in pack.teleprompter_script %}
+    <div class="line-box {{ line.speaker }}">
+      <div style="display:flex; justify-content:space-between; gap:6px; margin-bottom:4px;">
+        <span class="badge {% if line.speaker == 'HOST_A' %}badge-a{% else %}badge-b{% endif %}">
+          {% if line.speaker == 'HOST_A' %}{{ active_session.host_a_name }}{% else %}{{ active_session.host_b_name }}{% endif %}
+        </span>
+        <span class="muted">{{ line.cue }}</span>
+      </div>
+      <div>{{ line.text }}</div>
+      {% if line.pronunciation_guide %}
+      <div class="pron-tag">🗣️ {{ line.pronunciation_guide }}</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+
+    <div class="muted" style="margin-top:8px; font-size:11px;">
+      Sumber: {{ pack.attribution_text }}
+    </div>
+  </div>
+  {% endfor %}
+</section>
+
+<!-- TAB 2: KUIS CEPAT KOMENTAR -->
+<section id="tab-quiz" class="tab-panel">
+  <div class="card">
+    <h3 style="margin-top:0;">⚡ Kuis Cepat Kolom Komentar</h3>
+    <p class="muted">Bacakan soal, tunggu 15 detik penonton ketik A/B/C/D di komentar, baru tap tombol kunci jawaban untuk dibaca verbatim.</p>
+  </div>
+  {% for pack in active_session.assignments %}
+    {% for q in pack.quick_quiz %}
+    {% set qid = "ans-" ~ pack.assignment_id ~ "-" ~ loop.index %}
+    <div class="card">
+      <div class="badge" style="margin-bottom:6px;">{{ pack.title[:45] }}</div>
+      <div style="font-weight:700; margin-bottom:8px;">{{ q.question }}</div>
+      {% for opt_key, opt_val in q.options.items() %}
+      <div class="quiz-opt"><strong>{{ opt_key }}.</strong> {{ opt_val }}</div>
+      {% endfor %}
+      <button class="btn btn-primary btn-sm" style="margin-top:6px;" onclick="toggleElement('{{ qid }}')">
+        👁️ Lihat Kunci & Skrip Penjelasan Host
+      </button>
+      <div id="{{ qid }}" style="display:none; margin-top:8px; padding:10px; background:#ecfdf5; border-radius:10px;">
+        <div><span class="badge badge-cta">Jawaban: {{ q.answer }}</span> <span class="pron-tag">🗣️ {{ q.read_as }}</span></div>
+        <div style="margin-top:6px;"><strong>Baca ke kamera:</strong> "{{ q.host_explanation }}"</div>
+      </div>
+    </div>
+    {% endfor %}
+  {% endfor %}
+</section>
+
+<!-- TAB 3: PRODUCT KNOWLEDGE & CTA -->
+<section id="tab-cta" class="tab-panel">
+  <div class="card">
+    <h3 style="margin-top:0;">🎯 Skrip CTA & Product Knowledge (osee.co.id)</h3>
+    <div class="chip-filter">
+      <button class="chip active" onclick="filterProducts('ALL', this)">Semua</button>
+      <button class="chip" onclick="filterProducts('TOEFL_ITP', this)">Wisuda / CPNS / BUMN</button>
+      <button class="chip" onclick="filterProducts('TOEIC', this)">Lamar Kerja / SMK</button>
+      <button class="chip" onclick="filterProducts('TOEFL_IBT', this)">Beasiswa Luar Negeri</button>
+      <button class="chip" onclick="filterProducts('PREP_COURSE', this)">Pemula dari Nol</button>
+    </div>
+  </div>
+  {% for p in products %}
+  <div class="card product-card" data-code="{{ p.product_code }}">
+    <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+      <h3 style="margin:0;">{{ p.product_name }}</h3>
+      <span class="badge badge-cta">{{ p.product_code }}</span>
+    </div>
+    <p class="muted" style="margin:4px 0 8px 0;">Target Penonton: <strong>{{ p.audience_segment }}</strong></p>
+
+    <div class="line-box HOST_A">
+      <strong>🔗 Skrip CTA — LINK DI BIO (Default):</strong><br/>
+      "{{ p.cta_script_bio }}"
+    </div>
+    <div class="line-box HOST_B">
+      <strong>🛒 Skrip CTA — KERANJANG KUNING (Jika Followers Cukup):</strong><br/>
+      "{{ p.cta_script_keranjang }}"
+    </div>
+
+    <div style="font-weight:700; font-size:13px; margin:8px 0 4px 0;">Poin Kunci Produk:</div>
+    <ul style="margin:0 0 8px 18px; padding:0;">
+      {% for pt in p.selling_points %}
+      <li>{{ pt }}</li>
+      {% endfor %}
+    </ul>
+
+    <div style="font-weight:700; font-size:13px; margin:8px 0 4px 0;">Jawaban Cepat Pertanyaan Penonton (FAQ):</div>
+    {% for faq in p.faq_objections %}
+    <div style="background:#f8fafc; padding:8px; border-radius:8px; margin-bottom:5px; font-size:0.92em;">
+      <strong>❓ "{{ faq.q }}"</strong><br/>
+      <span>🗣️ Jawab: "{{ faq.a }}"</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</section>
+
+<!-- TAB 4: SOP & LAPORAN -->
+<section id="tab-sop" class="tab-panel">
+  <div class="card">
+    <h3 style="margin-top:0;">✅ Panduan & Checklist Tata Cara Live</h3>
+    {% for item in sops %}
+    <label class="sop-item">
+      <input type="checkbox" onchange="saveSopCheck({{ active_session.id }}, {{ item.id }}, this.checked)" id="sop-{{ active_session.id }}-{{ item.id }}" />
+      <div>
+        <div><span class="badge">{{ item.phase|upper }}</span> <strong>{{ item.title }}</strong></div>
+        <div style="margin-top:3px;">{{ item.instruction }}</div>
+        <div class="muted" style="margin-top:3px; color:#b91c1c;">⚠️ Anti-Gagal: {{ item.anti_fail_tip }}</div>
+      </div>
+    </label>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">📊 Laporan Ringkas Selesai Live</h3>
+    <div style="display:grid; gap:8px;">
+      <input type="number" id="peakViewers" placeholder="Peak viewers tertinggi (misal: 185)" value="{{ active_session.peak_viewers or '' }}" />
+      <textarea id="hostNotes" rows="3" placeholder="Catat topik/pertanyaan yang paling ramai ditanyakan penonton...">{{ active_session.host_notes or '' }}</textarea>
+      <button class="btn btn-cta" onclick="submitSessionReport({{ active_session.id }})">💾 Simpan Laporan & Tandai Selesai</button>
+      <div id="reportMsg" class="muted"></div>
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+let fontScale = 1.0;
+function adjustFont(delta) {
+  fontScale = Math.min(1.4, Math.max(0.85, fontScale + delta));
+  document.documentElement.style.setProperty('--font-scale', fontScale.toFixed(2));
+}
+function switchTab(id, btn) {
+  document.querySelectorAll('.tab-panel').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function toggleElement(id) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = (el.style.display === 'none' || !el.style.display) ? 'block' : 'none';
+}
+function filterProducts(code, btn) {
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.product-card').forEach(card => {
+    card.style.display = (code === 'ALL' || card.dataset.code === code) ? 'block' : 'none';
+  });
+}
+
+let timerHandle = null, elapsedSec = 0;
+function toggleTimer() {
+  const btn = document.getElementById('timerBtn');
+  if (timerHandle) {
+    clearInterval(timerHandle);
+    timerHandle = null;
+    btn.textContent = '▶ Lanjut';
+    return;
+  }
+  btn.textContent = '⏸ Pause';
+  timerHandle = setInterval(() => {
+    elapsedSec += 1;
+    const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+    const secs = String(elapsedSec % 60).padStart(2, '0');
+    document.getElementById('liveTimer').textContent = `${mins}:${secs} / 120m`;
+  }, 1000);
+}
+
+function saveSopCheck(sessId, sopId, checked) {
+  localStorage.setItem(`osee_sop_${sessId}_${sopId}`, checked ? '1' : '0');
+}
+document.querySelectorAll('[id^="sop-"]').forEach(cb => {
+  const parts = cb.id.split('-');
+  if (localStorage.getItem(`osee_sop_${parts[1]}_${parts[2]}`) === '1') cb.checked = true;
+});
+
+async function submitSessionReport(sessionId) {
+  const peak = document.getElementById('peakViewers').value;
+  const notes = document.getElementById('hostNotes').value;
+  const res = await fetch(`/api/sessions/${sessionId}`, {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      status: 'completed',
+      peak_viewers: peak ? parseInt(peak, 10) : null,
+      host_notes: notes
+    })
+  });
+  document.getElementById('reportMsg').textContent = res.ok ? '✅ Laporan tersimpan & sesi ditandai selesai.' : '❌ Gagal menyimpan laporan.';
+}
+</script>
+{% endblock %}

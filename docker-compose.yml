@@ -1,0 +1,13 @@
+services:
+  live-host-lms:
+    build: .
+    container_name: osee-tiktok-live-lms
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    ports:
+      - "8090:8090"
+    env_file:
+      - .env
+    volumes:
+      - ./output:/app/output
